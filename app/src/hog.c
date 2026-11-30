@@ -282,12 +282,6 @@ BT_GATT_SERVICE_DEFINE(
     BT_GATT_DESCRIPTOR(BT_UUID_HIDS_REPORT_REF, BT_GATT_PERM_READ_ENCRYPT, read_hids_report_ref,
                        NULL, &consumer_input),
 
-    BT_GATT_CHARACTERISTIC(BT_UUID_HIDS_REPORT, BT_GATT_CHRC_READ | BT_GATT_CHRC_NOTIFY,
-                           BT_GATT_PERM_READ_ENCRYPT, read_hids_system_input_report, NULL, NULL),
-    BT_GATT_CCC(input_ccc_changed, BT_GATT_PERM_READ_ENCRYPT | BT_GATT_PERM_WRITE_ENCRYPT),
-    BT_GATT_DESCRIPTOR(BT_UUID_HIDS_REPORT_REF, BT_GATT_PERM_READ_ENCRYPT, read_hids_report_ref,
-                       NULL, &system_input),
-
 #if IS_ENABLED(CONFIG_ZMK_POINTING)
     BT_GATT_CHARACTERISTIC(BT_UUID_HIDS_REPORT, BT_GATT_CHRC_READ | BT_GATT_CHRC_NOTIFY,
                            BT_GATT_PERM_READ_ENCRYPT, read_hids_mouse_input_report, NULL, NULL),
@@ -314,6 +308,14 @@ BT_GATT_SERVICE_DEFINE(
     BT_GATT_DESCRIPTOR(BT_UUID_HIDS_REPORT_REF, BT_GATT_PERM_READ_ENCRYPT, read_hids_report_ref,
                        NULL, &led_indicators),
 #endif // IS_ENABLED(CONFIG_ZMK_HID_INDICATORS)
+
+    // The system control report goes last so that the keyboard, consumer and
+    // mouse reports keep the attribute positions (and handles) they had before.
+    BT_GATT_CHARACTERISTIC(BT_UUID_HIDS_REPORT, BT_GATT_CHRC_READ | BT_GATT_CHRC_NOTIFY,
+                           BT_GATT_PERM_READ_ENCRYPT, read_hids_system_input_report, NULL, NULL),
+    BT_GATT_CCC(input_ccc_changed, BT_GATT_PERM_READ_ENCRYPT | BT_GATT_PERM_WRITE_ENCRYPT),
+    BT_GATT_DESCRIPTOR(BT_UUID_HIDS_REPORT_REF, BT_GATT_PERM_READ_ENCRYPT, read_hids_report_ref,
+                       NULL, &system_input),
 
     BT_GATT_CHARACTERISTIC(BT_UUID_HIDS_CTRL_POINT, BT_GATT_CHRC_WRITE_WITHOUT_RESP,
                            BT_GATT_PERM_WRITE, NULL, write_ctrl_point, &ctrl_point));
@@ -408,6 +410,15 @@ K_WORK_DEFINE(hog_consumer_work, send_consumer_report_callback);
 K_MSGQ_DEFINE(zmk_hog_system_msgq, sizeof(struct zmk_hid_system_report_body),
               CONFIG_ZMK_BLE_CONSUMER_REPORT_QUEUE_SIZE, 1);
 
+// Index of the system report characteristic value in hog_svc.attrs: it follows the
+// keyboard and consumer reports (13), the optional mouse input (4 attrs) and smooth
+// scrolling feature (3 attrs) reports, and the optional LED output report (3 attrs).
+#define HOG_SYSTEM_INPUT_ATTR                                                                      \
+    (13 + (IS_ENABLED(CONFIG_ZMK_POINTING) ? 4 : 0) +                                              \
+     (IS_ENABLED(CONFIG_ZMK_POINTING) && IS_ENABLED(CONFIG_ZMK_POINTING_SMOOTH_SCROLLING) ? 3      \
+                                                                                          : 0) +   \
+     (IS_ENABLED(CONFIG_ZMK_HID_INDICATORS) ? 3 : 0))
+
 void send_system_report_callback(struct k_work *work) {
     struct zmk_hid_system_report_body report;
 
@@ -418,7 +429,7 @@ void send_system_report_callback(struct k_work *work) {
         }
 
         struct bt_gatt_notify_params notify_params = {
-            .attr = &hog_svc.attrs[13],
+            .attr = &hog_svc.attrs[HOG_SYSTEM_INPUT_ATTR],
             .data = &report,
             .len = sizeof(report),
         };
@@ -492,7 +503,7 @@ void send_mouse_report_callback(struct k_work *work) {
         }
 
         struct bt_gatt_notify_params notify_params = {
-            .attr = &hog_svc.attrs[17],
+            .attr = &hog_svc.attrs[13],
             .data = &report,
             .len = sizeof(report),
         };
