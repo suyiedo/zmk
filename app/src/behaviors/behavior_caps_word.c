@@ -19,6 +19,7 @@
 #include <zmk/keys.h>
 #include <zmk/hid.h>
 #include <zmk/keymap.h>
+#include <zmk/caps_word.h>
 
 LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 
@@ -125,6 +126,16 @@ static void caps_word_enhance_usage(const struct behavior_caps_word_config *conf
 
     LOG_DBG("Enhancing usage 0x%02X with modifiers: 0x%02X", ev->keycode, config->mods);
     ev->implicit_modifiers |= config->mods;
+}
+
+bool zmk_caps_word_is_active(void) {
+    for (int i = 0; i < ARRAY_SIZE(devs); i++) {
+        const struct behavior_caps_word_data *data = devs[i]->data;
+        if (data->active) {
+            return true;
+        }
+    }
+    return false;
 }
 
 static int caps_word_keycode_state_changed_listener(const zmk_event_t *eh) {
